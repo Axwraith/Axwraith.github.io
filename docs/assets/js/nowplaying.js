@@ -1,6 +1,6 @@
-// Shows what the owner is listening to on Spotify, in an ASCII box.
+// Shows what the owner is listening to, in an ASCII box.
 // Data comes from docs/data/nowplaying.json, written by a scheduled GitHub Action
-// (scripts/nowplaying.mjs), so no Spotify secret ever reaches the browser.
+// (scripts/nowplaying.mjs, from Last.fm or Spotify), so no API secret ever reaches the browser.
 // The box stays hidden until the file contains a track.
 const URL_PATH = "./data/nowplaying.json";
 const REFRESH_MS = 2 * 60 * 1000;
@@ -61,7 +61,7 @@ export function initNowPlaying(root) {
         rArtist.textContent = nowPlaying.artist ? `by ${nowPlaying.artist}` : "";
         rLink.replaceChildren();
         if (nowPlaying.url) {
-            const a = el("a", "p-link", "[ open in spotify ]");
+            const a = el("a", "p-link", "[ open track ]");
             a.href = nowPlaying.url; a.target = "_blank"; a.rel = "noopener";
             a.append(el("span", "sr-only", " (opens in a new tab)"));
             rLink.append(a);
@@ -76,7 +76,7 @@ export function initNowPlaying(root) {
             if (!res.ok) throw new Error(String(res.status));
             const d = await res.json();
             if (!ok(d.track) || typeof d.playing !== "boolean") throw new Error("no track");
-            const url = ok(d.url, 300) && d.url.startsWith("https://open.spotify.com/") ? d.url : "";
+            const url = ok(d.url, 300) && /^https:\/\/(open\.spotify\.com|www\.last\.fm)\//.test(d.url) ? d.url : "";
             Object.assign(nowPlaying, {
                 available: true, playing: d.playing, track: d.track,
                 artist: ok(d.artist) ? d.artist : "", url,

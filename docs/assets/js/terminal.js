@@ -41,7 +41,7 @@ export function initTerminal(root) {
         music: () => {
             if (!nowPlaying.available) { line("nothing to show right now.", "dim"); return; }
             line(`${nowPlaying.playing ? "listening to" : "last played"}: ${nowPlaying.track}${nowPlaying.artist ? ` - ${nowPlaying.artist}` : ""}`);
-            if (nowPlaying.url) linkLine("open in spotify", nowPlaying.url);
+            if (nowPlaying.url) linkLine("open track", nowPlaying.url);
         },
         play: () => { const p = document.getElementById("player"); if (!p || p.hidden) line("no track is featured right now.", "dim"); else { p.dispatchEvent(new Event("axw-toggle")); line("toggled playback."); } },
         clear: () => out.replaceChildren(),

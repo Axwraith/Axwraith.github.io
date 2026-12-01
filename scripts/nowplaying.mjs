@@ -1,4 +1,6 @@
-// Reads what the Spotify account is listening to and writes docs/data/nowplaying.json.
+// Reads what the owner is listening to and writes docs/data/nowplaying.json.
+// Two sources: Last.fm (free, works with Spotify scrobbling, no Premium needed) when LASTFM_API_KEY
+// is set, otherwise the Spotify Web API (which Spotify only allows for Premium accounts).
 // Runs inside GitHub Actions (see .github/workflows/nowplaying.yml). Secrets never reach the browser.
 //
 // Output shape (kept stable so the file only changes, and only gets committed, when the track or
@@ -40,6 +42,40 @@ export function shape(current, recent) {
     return { playing: false, ...t, ...(at ? { playedAt: at.toISOString() } : {}) };
 }
 
+// Last.fm "user.getrecenttracks" -> the same small public shape. Pure, so it can be tested.
+export function shapeLastfm(data) {
+    let t = data?.recenttracks?.track;
+    if (Array.isArray(t)) t = t[0];
+    if (!t || typeof t !== "object") return { playing: false };
+    const url = typeof t.url === "string" && t.url.startsWith("https://www.last.fm/") ? t.url : "";
+    const out = {
+        playing: t["@attr"]?.nowplaying === "true",
+        track: clean(t.name),
+        artist: clean(t.artist?.["#text"] ?? t.artist?.name),
+        album: clean(t.album?.["#text"]),
+        url,
+    };
+    if (!out.track) return { playing: false };
+    if (!out.playing) {
+        const uts = Number(t.date?.uts);
+        if (Number.isFinite(uts) && uts > 0) {
+            const at = new Date(uts * 1000);
+            at.setSeconds(0, 0);
+            out.playedAt = at.toISOString();
+        }
+    }
+    return out;
+}
+
+async function lastfm({ key, user }) {
+    const q = new URLSearchParams({ method: "user.getrecenttracks", user, api_key: key, format: "json", limit: "1" });
+    const res = await fetch(`https://ws.audioscrobbler.com/2.0/?${q}`);
+    if (!res.ok) throw new Error(`last.fm request failed: ${res.status} ${(await res.text().catch(() => "")).slice(0, 200)}`);
+    const j = await res.json();
+    if (j.error) throw new Error(`last.fm error ${j.error}: ${clean(j.message, 120)}`);
+    return j;
+}
+
 async function accessToken({ id, secret, refresh }) {
     const res = await fetch("https://accounts.spotify.com/api/token", {
         method: "POST",
@@ -50,7 +86,10 @@ async function accessToken({ id, secret, refresh }) {
         body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh }),
     });
     if (!res.ok) throw new Error(`token request failed: ${res.status}`);
-    return (await res.json()).access_token;
+    const j = await res.json();
+    // Scopes are not secret. Logging them shows whether the token was created with the right permissions.
+    console.log("token scopes:", j.scope || "(none reported)");
+    return j.access_token;
 }
 
 async function api(path, token) {
@@ -59,23 +98,31 @@ async function api(path, token) {
     if (!res.ok) {
         // Spotify explains 401/403 in the body ("Insufficient client scope", "User not registered
         // in the Developer Dashboard", ...). It never contains our secrets, so it is safe to log.
-        let why = "";
-        try { why = JSON.stringify((await res.json()).error ?? ""); } catch { /* no body */ }
-        throw new Error(`${path.split("?")[0]} failed: ${res.status} ${why}`.trim());
+        // Spotify answers some 403s with plain text rather than JSON, so read the raw body.
+        const raw = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+        throw new Error(`${path.split("?")[0]} failed: ${res.status} ${raw}`.trim());
     }
     return res.json();
 }
 
 async function main() {
-    const { SPOTIFY_CLIENT_ID: id, SPOTIFY_CLIENT_SECRET: secret, SPOTIFY_REFRESH_TOKEN: refresh } = process.env;
-    if (!id || !secret || !refresh) {
-        console.log("Spotify secrets are not set; leaving nowplaying.json as it is.");
-        return;
+    const env = process.env;
+    let result;
+    if (env.LASTFM_API_KEY) {
+        // The username is public, so it is not a secret; it defaults to the owner's account.
+        result = shapeLastfm(await lastfm({ key: env.LASTFM_API_KEY, user: env.LASTFM_USER || "Axwraith" }));
+    } else {
+        const { SPOTIFY_CLIENT_ID: id, SPOTIFY_CLIENT_SECRET: secret, SPOTIFY_REFRESH_TOKEN: refresh } = env;
+        if (!id || !secret || !refresh) {
+            console.log("No Last.fm or Spotify credentials are set; leaving nowplaying.json as it is.");
+            return;
+        }
+        const token = await accessToken({ id, secret, refresh });
+        const current = await api("/me/player/currently-playing?additional_types=track,episode", token);
+        const recent = current?.is_playing ? null : await api("/me/player/recently-played?limit=1", token);
+        result = shape(current, recent);
     }
-    const token = await accessToken({ id, secret, refresh });
-    const current = await api("/me/player/currently-playing?additional_types=track,episode", token);
-    const recent = current?.is_playing ? null : await api("/me/player/recently-played?limit=1", token);
-    const next = JSON.stringify(shape(current, recent), null, 2) + "\n";
+    const next = JSON.stringify(result, null, 2) + "\n";
 
     let prev = "";
     try { prev = await readFile(OUT, "utf8"); } catch { /* first run */ }

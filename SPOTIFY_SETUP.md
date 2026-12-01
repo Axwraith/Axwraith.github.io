@@ -1,13 +1,38 @@
-# Menampilkan lagu Spotify yang sedang didengar
+# Menampilkan lagu yang sedang didengar
 
-Situs menampilkan kotak ASCII `[ listening ]` / `[ last played ]` dari akun Spotify Anda.
-Caranya: GitHub Action membaca Spotify setiap ±10 menit lalu menulis `docs/data/nowplaying.json`.
-Token rahasia hanya ada di GitHub Secrets, tidak pernah sampai ke browser pengunjung.
+Situs menampilkan kotak ASCII `[ listening ]` / `[ last played ]`. GitHub Action membaca sumber data
+setiap ±10 menit lalu menulis `docs/data/nowplaying.json`. Kunci API hanya ada di GitHub Secrets,
+tidak pernah sampai ke browser pengunjung.
 
-Batasan yang jujur:
-- Data tidak real-time: bisa tertinggal 10–15 menit (jadwal GitHub bisa tertunda).
-- File hanya di-commit saat lagu atau status berubah, jadi riwayat git tidak dibanjiri.
-- Kotak tetap tersembunyi sampai file berisi lagu.
+Ada dua sumber. **Pilih A kecuali Anda punya Spotify Premium.**
+
+| | A. Last.fm (disarankan) | B. Spotify Web API |
+|---|---|---|
+| Biaya | gratis | **hanya akun Premium** |
+| Cara kerja | Spotify mengirim "scrobble" ke Last.fm, Action membaca Last.fm | Action membaca Spotify langsung |
+| Setup | akun Last.fm + API key | app developer + token OAuth |
+
+Spotify memblokir Web API untuk app milik akun non-Premium. Di dashboard developer akan muncul banner
+"Your application is blocked from accessing the Web API since you do not have a Spotify Premium
+subscription", dan semua panggilan gagal dengan 403. Itu tidak bisa diperbaiki dari kode.
+
+Batasan umum: data tidak real-time (bisa tertinggal 10-15 menit karena jadwal GitHub), file hanya
+di-commit saat lagu atau status berubah, dan kotak tersembunyi sampai file berisi lagu.
+
+## A. Last.fm (gratis)
+
+1. Buat/masuk akun di https://www.last.fm (akun lama `Axwraith` bisa dipakai).
+2. Sambungkan Spotify: https://www.last.fm/settings/applications > **Connect** pada Spotify.
+   Mulai saat itu setiap lagu yang Anda putar di Spotify tercatat di Last.fm.
+3. Pastikan privasi tidak menyembunyikan data: https://www.last.fm/settings/privacy, matikan
+   **Hide recent listening information**.
+4. Buat API key (gratis): https://www.last.fm/api/account/create. Nama aplikasi bebas.
+5. Di repo GitHub: **Settings > Secrets and variables > Actions**
+   - Secret baru: `LASTFM_API_KEY` = API key Anda.
+   - (Opsional) tab **Variables**, variabel `LASTFM_USER` bila username Last.fm bukan `Axwraith`.
+6. **Actions > Update now playing > Run workflow**. Setelah sukses, kotak muncul di situs.
+
+## B. Spotify Web API (hanya Premium)
 
 ## 1. Buat app Spotify (sekali)
 
@@ -27,7 +52,7 @@ Scope yang diminta hanya baca: `user-read-currently-playing` dan `user-read-rece
 
 ## 3. Simpan sebagai GitHub Secrets
 
-Di repo: **Settings > Secrets and variables > Actions > New repository secret**. Buat tiga secret:
+Di repo: **Settings > Secrets and variables > Actions > New repository secret**. Buat tiga secret (hanya dipakai bila `LASTFM_API_KEY` tidak diisi):
 
 - `SPOTIFY_CLIENT_ID`
 - `SPOTIFY_CLIENT_SECRET`
@@ -63,3 +88,9 @@ Spotify menjelaskan alasannya di log (bagian setelah `failed: 403`). Penyebab ya
    Jalankan ulang `scripts/spotify-auth.mjs`, setujui layar izin yang muncul, lalu ganti secret `SPOTIFY_REFRESH_TOKEN`.
 3. **Syarat akun Spotify.** Spotify membatasi app mode Development; pemilik app mungkin perlu Premium.
    Cek pengumuman terbaru di dashboard developer, karena aturan ini bisa berubah.
+
+## Keamanan
+
+Jangan menempelkan client secret, refresh token, atau API key ke chat, issue, atau screenshot.
+Bila sempat terlihat orang lain: di dashboard Spotify pilih **Settings > View client secret > Rotate**
+lalu buat ulang token; untuk Last.fm, hapus API key lama di https://www.last.fm/api/accounts dan buat yang baru.
