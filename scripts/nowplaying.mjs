@@ -67,6 +67,48 @@ export function shapeLastfm(data) {
     return out;
 }
 
+// ListenBrainz (free, open, public data needs no API key) -> the same small public shape.
+// `now` is the /playing-now response, `recent` the /listens?count=1 response. Pure, so it can be tested.
+export function shapeListenBrainz(now, recent) {
+    const asTrack = (l) => {
+        const m = l?.track_metadata;
+        const track = clean(m?.track_name);
+        if (!track) return null;
+        const sp = m?.additional_info?.spotify_id;
+        return {
+            track,
+            artist: clean(m.artist_name),
+            album: clean(m.release_name),
+            url: typeof sp === "string" && sp.startsWith("https://open.spotify.com/") ? sp : "",
+        };
+    };
+    const cur = asTrack(now?.payload?.listens?.[0]);
+    if (cur) return { playing: true, ...cur };
+    const last = recent?.payload?.listens?.[0];
+    const t = asTrack(last);
+    if (!t) return { playing: false };
+    const out = { playing: false, ...t };
+    const uts = Number(last.listened_at);
+    if (Number.isFinite(uts) && uts > 0) {
+        const at = new Date(uts * 1000);
+        at.setSeconds(0, 0);
+        out.playedAt = at.toISOString();
+    }
+    return out;
+}
+
+async function listenbrainz(user) {
+    const get = async (path) => {
+        const res = await fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(user)}/${path}`);
+        if (res.status === 204 || res.status === 404) return null;
+        if (!res.ok) throw new Error(`listenbrainz ${path} failed: ${res.status} ${(await res.text().catch(() => "")).slice(0, 200)}`);
+        return res.json();
+    };
+    const now = await get("playing-now");
+    const recent = now?.payload?.listens?.length ? null : await get("listens?count=1");
+    return shapeListenBrainz(now, recent);
+}
+
 async function lastfm({ key, user }) {
     const q = new URLSearchParams({ method: "user.getrecenttracks", user, api_key: key, format: "json", limit: "1" });
     const res = await fetch(`https://ws.audioscrobbler.com/2.0/?${q}`);
@@ -108,7 +150,10 @@ async function api(path, token) {
 async function main() {
     const env = process.env;
     let result;
-    if (env.LASTFM_API_KEY) {
+    if (env.LISTENBRAINZ_USER) {
+        // Public username, not a secret.
+        result = await listenbrainz(env.LISTENBRAINZ_USER);
+    } else if (env.LASTFM_API_KEY) {
         // The username is public, so it is not a secret; it defaults to the owner's account.
         result = shapeLastfm(await lastfm({ key: env.LASTFM_API_KEY, user: env.LASTFM_USER || "Axwraith" }));
     } else {

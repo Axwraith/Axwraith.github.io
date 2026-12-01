@@ -4,13 +4,13 @@ Situs menampilkan kotak ASCII `[ listening ]` / `[ last played ]`. GitHub Action
 setiap ±10 menit lalu menulis `docs/data/nowplaying.json`. Kunci API hanya ada di GitHub Secrets,
 tidak pernah sampai ke browser pengunjung.
 
-Ada dua sumber. **Pilih A kecuali Anda punya Spotify Premium.**
+Ada tiga sumber. **Tanpa Spotify Premium, pakai ListenBrainz (A).**
 
-| | A. Last.fm (disarankan) | B. Spotify Web API |
-|---|---|---|
-| Biaya | gratis | **hanya akun Premium** |
-| Cara kerja | Spotify mengirim "scrobble" ke Last.fm, Action membaca Last.fm | Action membaca Spotify langsung |
-| Setup | akun Last.fm + API key | app developer + token OAuth |
+| | A. ListenBrainz (disarankan) | B. Last.fm | C. Spotify Web API |
+|---|---|---|---|
+| Biaya | gratis | API key **butuh Last.fm Pro** | **hanya akun Premium** |
+| Cara kerja | ListenBrainz mengimpor riwayat Spotify, Action membacanya | Spotify scrobble ke Last.fm | Action membaca Spotify langsung |
+| Setup | akun + 1 variabel, tanpa secret | akun + API key | app developer + token OAuth |
 
 Spotify memblokir Web API untuk app milik akun non-Premium. Di dashboard developer akan muncul banner
 "Your application is blocked from accessing the Web API since you do not have a Spotify Premium
@@ -19,7 +19,20 @@ subscription", dan semua panggilan gagal dengan 403. Itu tidak bisa diperbaiki d
 Batasan umum: data tidak real-time (bisa tertinggal 10-15 menit karena jadwal GitHub), file hanya
 di-commit saat lagu atau status berubah, dan kotak tersembunyi sampai file berisi lagu.
 
-## A. Last.fm (gratis)
+## A. ListenBrainz (gratis, tanpa API key)
+
+1. Buat akun di https://listenbrainz.org (bisa login dengan akun MusicBrainz).
+2. Sambungkan Spotify: https://listenbrainz.org/settings/music-services/details/ > **Connect to Spotify**,
+   aktifkan **Import listens**. Setelah itu riwayat putar Spotify Anda diimpor otomatis.
+3. Pastikan profil Anda publik (itu default). Data publik dibaca tanpa token.
+4. Di repo GitHub: **Settings > Secrets and variables > Actions > tab Variables**, buat variabel
+   `LISTENBRAINZ_USER` = username ListenBrainz Anda. Ini bukan rahasia, jadi tidak perlu secret.
+5. **Actions > Update now playing > Run workflow**.
+
+Catatan: impor Spotify memeriksa riwayat secara berkala, jadi "sedang diputar" bisa tertinggal beberapa
+menit dan lagu yang baru selesai mungkin muncul sebagai "last played".
+
+## B. Last.fm (butuh Pro untuk API key)
 
 1. Buat/masuk akun di https://www.last.fm (akun lama `Axwraith` bisa dipakai).
 2. Sambungkan Spotify: https://www.last.fm/settings/applications > **Connect** pada Spotify.
@@ -32,7 +45,7 @@ di-commit saat lagu atau status berubah, dan kotak tersembunyi sampai file beris
    - (Opsional) tab **Variables**, variabel `LASTFM_USER` bila username Last.fm bukan `Axwraith`.
 6. **Actions > Update now playing > Run workflow**. Setelah sukses, kotak muncul di situs.
 
-## B. Spotify Web API (hanya Premium)
+## C. Spotify Web API (hanya Premium)
 
 ## 1. Buat app Spotify (sekali)
 
