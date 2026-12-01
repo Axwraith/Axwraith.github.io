@@ -118,6 +118,51 @@ async function lastfm({ key, user }) {
     return j;
 }
 
+// Small SVG card for the GitHub profile README (README cannot run JS, but it can show an image).
+// Pure: same input, same output, so the file only changes when the track or state changes.
+const xml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]));
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 3) + "..." : s);
+
+export function renderSvg(r) {
+    const has = Boolean(r?.track);
+    const label = !has ? "nothing yet" : r.playing ? "listening" : "last played";
+    const title = has ? cut(r.track, 38) : "no recent listens";
+    const sub = has ? cut([r.artist, r.album].filter(Boolean).join(" - "), 46) : "";
+    let when = "";
+    if (has && !r.playing && r.playedAt) {
+        const d = new Date(r.playedAt);
+        if (!Number.isNaN(d.getTime())) {
+            when = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jakarta" }).format(d) + " WIB";
+        }
+    }
+    const bars = Array.from({ length: 16 }, (_, i) => {
+        const x = 24 + i * 11;
+        const dur = (0.7 + ((i * 37) % 9) / 10).toFixed(2);
+        const delay = (-((i * 53) % 10) / 10).toFixed(2);
+        return `<rect class="b${r?.playing ? " on" : ""}" x="${x}" y="84" width="6" height="16" style="animation-duration:${dur}s;animation-delay:${delay}s"/>`;
+    }).join("");
+    const text = `${label}: ${title}${sub ? `, ${sub}` : ""}`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="124" viewBox="0 0 440 124" role="img" aria-label="${xml(text)}">
+<title>${xml(text)}</title>
+<style>
+.bg{fill:#0a0c0f;stroke:#3b4856}
+.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+.lab{fill:#7fb3cc}.t{fill:#e6edf3}.s{fill:#8b98a5}
+.b{fill:#7fb3cc;transform-box:fill-box;transform-origin:bottom;transform:scaleY(.12)}
+.b.on{animation-name:eq;animation-iteration-count:infinite;animation-timing-function:ease-in-out;animation-direction:alternate}
+@keyframes eq{from{transform:scaleY(.15)}to{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){.b.on{animation:none;transform:scaleY(.6)}}
+</style>
+<rect class="bg" x="1" y="1" width="438" height="122" rx="3"/>
+<text class="m lab" x="14" y="22">+-- [ ${xml(label)} ] ${"-".repeat(Math.max(2, 40 - label.length))}+</text>
+<text class="m t" x="24" y="46">${xml(title)}</text>
+<text class="m s" x="24" y="66">${xml(sub)}</text>
+${bars}
+<text class="m s" x="${440 - 14}" y="100" text-anchor="end">${xml(when)}</text>
+</svg>
+`;
+}
+
 async function accessToken({ id, secret, refresh }) {
     const res = await fetch("https://accounts.spotify.com/api/token", {
         method: "POST",
@@ -169,12 +214,17 @@ async function main() {
     }
     const next = JSON.stringify(result, null, 2) + "\n";
 
-    let prev = "";
-    try { prev = await readFile(OUT, "utf8"); } catch { /* first run */ }
-    if (prev === next) { console.log("unchanged"); return; }
     await mkdir(dirname(OUT), { recursive: true });
-    await writeFile(OUT, next);
-    console.log("updated:", next.replace(/\s+/g, " "));
+    const write = async (file, content) => {
+        let prev = "";
+        try { prev = await readFile(file, "utf8"); } catch { /* first run */ }
+        if (prev === content) return false;
+        await writeFile(file, content);
+        return true;
+    };
+    const a = await write(OUT, next);
+    const b = await write(OUT.replace(/\.json$/, ".svg"), renderSvg(result));
+    console.log(a || b ? `updated: ${next.replace(/\s+/g, " ")}` : "unchanged");
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
