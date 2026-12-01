@@ -1,0 +1,7 @@
+name = "nowplaying"
+main = "worker/index.mjs"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Your public ListenBrainz username (not a secret).
+LISTENBRAINZ_USER = "Axwraith"
