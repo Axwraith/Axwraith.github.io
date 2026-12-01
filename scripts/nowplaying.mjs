@@ -56,7 +56,13 @@ async function accessToken({ id, secret, refresh }) {
 async function api(path, token) {
     const res = await fetch(`https://api.spotify.com/v1${path}`, { headers: { Authorization: `Bearer ${token}` } });
     if (res.status === 204) return null;
-    if (!res.ok) throw new Error(`${path} failed: ${res.status}`);
+    if (!res.ok) {
+        // Spotify explains 401/403 in the body ("Insufficient client scope", "User not registered
+        // in the Developer Dashboard", ...). It never contains our secrets, so it is safe to log.
+        let why = "";
+        try { why = JSON.stringify((await res.json()).error ?? ""); } catch { /* no body */ }
+        throw new Error(`${path.split("?")[0]} failed: ${res.status} ${why}`.trim());
+    }
     return res.json();
 }
 

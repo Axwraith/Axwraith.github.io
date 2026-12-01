@@ -52,3 +52,14 @@ Isi atribut di `docs/index.html` pada elemen `#player`:
 ID lagu ada di link Spotify: `https://open.spotify.com/track/ID_LAGU`.
 Tidak ada permintaan ke Spotify sampai pengunjung menekan play. Tanpa login Spotify, yang terputar
 pratinjau 30 detik; pengunjung yang login mendapat lagu penuh.
+
+## Jika Action gagal dengan 403
+
+Spotify menjelaskan alasannya di log (bagian setelah `failed: 403`). Penyebab yang paling umum:
+
+1. **Akun belum didaftarkan di app (mode Development).** Di dashboard: app > **Settings > User Management**,
+   tambahkan nama dan email akun Spotify yang dipakai saat `spotify-auth.mjs`. Ini penyebab terbanyak.
+2. **Scope kurang.** Token harus dibuat dengan `user-read-currently-playing` dan `user-read-recently-played`.
+   Jalankan ulang `scripts/spotify-auth.mjs`, setujui layar izin yang muncul, lalu ganti secret `SPOTIFY_REFRESH_TOKEN`.
+3. **Syarat akun Spotify.** Spotify membatasi app mode Development; pemilik app mungkin perlu Premium.
+   Cek pengumuman terbaru di dashboard developer, karena aturan ini bisa berubah.
