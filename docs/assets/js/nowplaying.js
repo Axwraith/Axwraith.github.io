@@ -2,8 +2,10 @@
 // Data comes from docs/data/nowplaying.json, written by a scheduled GitHub Action
 // (scripts/nowplaying.mjs, from Last.fm or Spotify), so no API secret ever reaches the browser.
 // The box stays hidden until the file contains a track.
+// Live source first (Cloudflare Worker, see worker/index.mjs), the Action's file as a fallback.
+const LIVE_URL = "https://nowplaying.axwraith.workers.dev/now.json";
 const URL_PATH = "./data/nowplaying.json";
-const REFRESH_MS = 2 * 60 * 1000;
+const REFRESH_MS = 45 * 1000;
 const VIS_W = 12;
 const LEVELS = " .:|I";
 
@@ -72,9 +74,17 @@ export function initNowPlaying(root) {
 
     async function load() {
         try {
-            const res = await fetch(URL_PATH, { cache: "no-store" });
-            if (!res.ok) throw new Error(String(res.status));
-            const d = await res.json();
+            let d;
+            try {
+                const live = await fetch(LIVE_URL, { cache: "no-store" });
+                if (!live.ok) throw new Error(String(live.status));
+                d = await live.json();
+                if (!ok(d.track)) throw new Error("empty"); // nothing live: fall back to the file
+            } catch {
+                const res = await fetch(URL_PATH, { cache: "no-store" });
+                if (!res.ok) throw new Error(String(res.status));
+                d = await res.json();
+            }
             if (!ok(d.track) || typeof d.playing !== "boolean") throw new Error("no track");
             const url = ok(d.url, 300) && /^https:\/\/(open\.spotify\.com|www\.last\.fm)\//.test(d.url) ? d.url : "";
             Object.assign(nowPlaying, {

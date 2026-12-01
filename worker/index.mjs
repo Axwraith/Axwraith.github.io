@@ -30,6 +30,18 @@ export default {
                 status = 502; // draw the empty card instead of a broken image
             }
         }
+        // The website reads the same data as JSON from /now.json (CORS limited to the site).
+        if (new URL(request.url).pathname === "/now.json") {
+            return new Response(JSON.stringify(result), {
+                status,
+                headers: {
+                    "Content-Type": "application/json; charset=utf-8",
+                    "Cache-Control": "public, max-age=0, s-maxage=20, must-revalidate",
+                    "Access-Control-Allow-Origin": "https://axwraith.github.io",
+                    "Vary": "Origin",
+                },
+            });
+        }
         return new Response(renderSvg(result), {
             status,
             headers: {
