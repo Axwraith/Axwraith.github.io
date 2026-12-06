@@ -5,7 +5,9 @@
 export const clean = (s, n = 200) => (typeof s === "string" ? s.replace(/[\u0000-\u001f]/g, " ").slice(0, n) : "");
 
 // Turns Spotify API items into the small public shape. Pure, so it can be tested.
-export function shape(current, recent) {
+// `live` (Worker only) adds playback position: progressMs, durationMs and fetchedAt (ms epoch).
+// The GitHub Action leaves it off, so its committed file only changes when the track changes.
+export function shape(current, recent, { live = false, now = Date.now() } = {}) {
     const asTrack = (item) => {
         if (!item) return null;
         const url = item.external_urls?.spotify;
@@ -20,7 +22,16 @@ export function shape(current, recent) {
         };
     };
 
-    if (current?.item && current.is_playing) return { playing: true, ...asTrack(current.item) };
+    if (current?.item && current.is_playing) {
+        const out = { playing: true, ...asTrack(current.item) };
+        const dur = Number(current.item.duration_ms), pos = Number(current.progress_ms);
+        if (live && Number.isFinite(dur) && dur > 0 && Number.isFinite(pos) && pos >= 0) {
+            out.progressMs = Math.min(Math.round(pos), dur);
+            out.durationMs = Math.round(dur);
+            out.fetchedAt = now;
+        }
+        return out;
+    }
 
     // Not playing right now: show the last thing that was played (or the paused track).
     const last = recent?.items?.[0];
@@ -109,6 +120,15 @@ export function renderSvg(r) {
         const delay = (-((i * 53) % 10) / 10).toFixed(2);
         return `<rect class="b${r?.playing ? " on" : ""}" x="${x}" y="84" width="6" height="16" style="animation-duration:${dur}s;animation-delay:${delay}s"/>`;
     }).join("");
+    // Progress bar (live data only): CSS animates it from the current position to the end of the track,
+    // so the image keeps moving between fetches even though the README cannot run JS.
+    let progress = "";
+    const dur = Number(r?.durationMs), pos = Number(r?.progressMs);
+    if (has && r.playing && Number.isFinite(dur) && dur > 0 && Number.isFinite(pos) && pos >= 0 && pos <= dur) {
+        const W = 392, frac = (pos / dur).toFixed(4), left = Math.max(0.1, (dur - pos) / 1000).toFixed(1);
+        progress = `<rect class="pt" x="24" y="108" width="${W}" height="3"/>`
+            + `<rect class="pf" x="24" y="108" width="${W}" height="3" style="--s:${frac};animation-duration:${left}s"/>`;
+    }
     const text = `${label}: ${title}${sub ? `, ${sub}` : ""}`;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="124" viewBox="0 0 440 124" role="img" aria-label="${xml(text)}">
 <title>${xml(text)}</title>
@@ -119,13 +139,16 @@ export function renderSvg(r) {
 .b{fill:#7fb3cc;transform-box:fill-box;transform-origin:bottom;transform:scaleY(.12)}
 .b.on{animation-name:eq;animation-iteration-count:infinite;animation-timing-function:ease-in-out;animation-direction:alternate}
 @keyframes eq{from{transform:scaleY(.15)}to{transform:scaleY(1)}}
-@media (prefers-reduced-motion:reduce){.b.on{animation:none;transform:scaleY(.6)}}
+.pt{fill:#1c232b}.pf{fill:#7fb3cc;transform-box:fill-box;transform-origin:left;transform:scaleX(var(--s));animation:pg linear forwards}
+@keyframes pg{from{transform:scaleX(var(--s))}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){.b.on{animation:none;transform:scaleY(.6)}.pf{animation:none}}
 </style>
 <rect class="bg" x="1" y="1" width="438" height="122" rx="3"/>
 <text class="m lab" x="14" y="22">+-- [ ${xml(label)} ] ${"-".repeat(Math.max(2, 40 - label.length))}+</text>
 <text class="m t" x="24" y="46">${xml(title)}</text>
 <text class="m s" x="24" y="66">${xml(sub)}</text>
 ${bars}
+${progress}
 <text class="m s" x="${440 - 14}" y="100" text-anchor="end">${xml(when)}</text>
 </svg>
 `;

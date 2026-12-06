@@ -4,7 +4,7 @@ Situs menampilkan kotak ASCII `[ listening ]` / `[ last played ]`. GitHub Action
 setiap ±10 menit lalu menulis `docs/data/nowplaying.json`. Kunci API hanya ada di GitHub Secrets,
 tidak pernah sampai ke browser pengunjung.
 
-Ada tiga sumber. **Tanpa Spotify Premium, pakai ListenBrainz (A).**
+Ada tiga sumber untuk Action. **Dengan Premium, pakai bagian Realtime di bawah.** Tanpa Premium, pakai ListenBrainz (A).
 
 | | A. ListenBrainz (disarankan) | B. Last.fm | C. Spotify Web API |
 |---|---|---|---|
@@ -18,6 +18,44 @@ subscription", dan semua panggilan gagal dengan 403. Itu tidak bisa diperbaiki d
 
 Batasan umum: data tidak real-time (bisa tertinggal 10-15 menit karena jadwal GitHub), file hanya
 di-commit saat lagu atau status berubah, dan kotak tersembunyi sampai file berisi lagu.
+
+## Realtime: Worker + Spotify Premium (disarankan bila Premium)
+
+Cloudflare Worker (`worker/index.mjs`) membaca player Spotify langsung setiap request (cache 5 detik),
+jadi situs dan README tertinggal hanya beberapa detik, bukan menit. Bila secret Spotify kosong atau
+Spotify error, Worker otomatis memakai ListenBrainz. GitHub Action tetap jalan sebagai cadangan file.
+
+- **Situs**: polling 10 detik, langsung fetch saat lagu diperkirakan selesai, progres `1:23 / 3:45` berdetik.
+- **README profil**: `<img src="https://nowplaying.axwraith.workers.dev/">`. GitHub tidak bisa push ke
+  README; gambar diperbarui setiap kali profil dibuka/di-refresh (header `no-cache` + `ETag`). Progress bar
+  di SVG beranimasi sampai akhir lagu.
+
+### 1. Token Spotify (sekali)
+Ikuti bagian **C.1 dan C.2** di bawah (buat app, tambahkan akun Anda di **User Management**, jalankan
+`scripts/spotify-auth.mjs`). Jangan tempel nilainya ke chat atau file yang di-commit.
+
+### 2. Uji lokal
+```bash
+cp .dev.vars.example .dev.vars   # isi tiga nilai Spotify (file ini di-ignore git)
+npm run worker:dev               # Worker di http://127.0.0.1:8787
+npm run dev                      # situs di http://localhost:8765 (otomatis membaca Worker lokal)
+```
+Cek `http://127.0.0.1:8787/now.json` (harus ada `"source":"spotify"` dan `progressMs`) dan
+`http://127.0.0.1:8787/` (kartu SVG). Skip lagu di Spotify: situs berganti dalam ±10 detik.
+
+### 3. Uji staging (Worker terpisah, prod tidak tersentuh)
+```bash
+npx wrangler secret put SPOTIFY_CLIENT_ID --env staging
+npx wrangler secret put SPOTIFY_CLIENT_SECRET --env staging
+npx wrangler secret put SPOTIFY_REFRESH_TOKEN --env staging
+npx wrangler deploy --env staging
+```
+Buka situs lokal dengan `?live=https://nowplaying-staging.<akun>.workers.dev/now.json`, dan tempel
+`https://nowplaying-staging.<akun>.workers.dev/` sebagai gambar di README repo uji untuk melihat perilaku cache GitHub.
+
+### 4. Produksi
+Ulangi `wrangler secret put` tanpa `--env staging`, lalu `npx wrangler deploy`. Situs prod sudah membaca
+`https://nowplaying.axwraith.workers.dev/now.json`.
 
 ## A. ListenBrainz (gratis, tanpa API key)
 

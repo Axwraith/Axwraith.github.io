@@ -1,18 +1,35 @@
 // Shows what the owner is listening to, in an ASCII box.
-// Data comes from docs/data/nowplaying.json, written by a scheduled GitHub Action
-// (scripts/nowplaying.mjs, from Last.fm or Spotify), so no API secret ever reaches the browser.
+// Data comes live from the Cloudflare Worker, with docs/data/nowplaying.json (scheduled GitHub Action)
+// as a fallback (scripts/nowplaying.mjs). No API secret ever reaches the browser.
 // The box stays hidden until the file contains a track.
 // Live source first (Cloudflare Worker, see worker/index.mjs), the Action's file as a fallback.
-const LIVE_URL = "https://nowplaying.axwraith.workers.dev/now.json";
+// On localhost it reads `wrangler dev` (port 8787); `?live=<url>` points it at another Worker
+// (only *.workers.dev or localhost are accepted), e.g. the staging one.
+const PROD_LIVE = "https://nowplaying.axwraith.workers.dev/now.json";
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const LIVE_URL = (() => {
+    try {
+        const q = new URLSearchParams(location.search).get("live");
+        if (q) {
+            const u = new URL(q);
+            if ((u.protocol === "https:" && u.hostname.endsWith(".workers.dev")) || (u.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) return u.href;
+        }
+    } catch { /* ignore a bad ?live= value */ }
+    return LOCAL ? "http://127.0.0.1:8787/now.json" : PROD_LIVE;
+})();
 const URL_PATH = "./data/nowplaying.json";
-const REFRESH_MS = 45 * 1000;
+const REFRESH_MS = 10 * 1000;
 const VIS_W = 12;
 const LEVELS = " .:|I";
 
 const ok = (v, n = 200) => typeof v === "string" && v.length > 0 && v.length <= n;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 
-export const nowPlaying = { available: false, playing: false, track: "", artist: "", url: "", playedAt: "" };
+export const nowPlaying = { available: false, playing: false, track: "", artist: "", url: "", playedAt: "", progressMs: 0, durationMs: 0, at: 0 };
+
+const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+// Current playback position, moved forward locally since the last fetch.
+const position = () => nowPlaying.durationMs ? Math.min(nowPlaying.durationMs, nowPlaying.progressMs + (Date.now() - nowPlaying.at)) : 0;
 
 function ago(iso) {
     const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -44,7 +61,9 @@ export function initNowPlaying(root) {
     const status = () => {
         if (nowPlaying.playing) {
             const bars = vis.map((v) => LEVELS[v]).join("");
-            rState.textContent = `${bars}  playing now`;
+            rState.textContent = nowPlaying.durationMs
+                ? `${bars}  ${mmss(position())} / ${mmss(nowPlaying.durationMs)}`
+                : `${bars}  playing now`;
         } else {
             const when = nowPlaying.playedAt ? ago(nowPlaying.playedAt) : "";
             rState.textContent = when ? `paused, ${when}` : "paused";
@@ -87,10 +106,13 @@ export function initNowPlaying(root) {
             }
             if (!ok(d.track) || typeof d.playing !== "boolean") throw new Error("no track");
             const url = ok(d.url, 300) && /^https:\/\/(open\.spotify\.com|www\.last\.fm)\//.test(d.url) ? d.url : "";
+            const num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+            const timed = d.playing && num(d.durationMs) && d.durationMs > 0 && d.durationMs < 6 * 3600e3 && num(d.progressMs) && d.progressMs <= d.durationMs;
             Object.assign(nowPlaying, {
                 available: true, playing: d.playing, track: d.track,
                 artist: ok(d.artist) ? d.artist : "", url,
                 playedAt: ok(d.playedAt, 40) ? d.playedAt : "",
+                progressMs: timed ? d.progressMs : 0, durationMs: timed ? d.durationMs : 0, at: Date.now(),
             });
         } catch {
             nowPlaying.available = false;
@@ -98,6 +120,16 @@ export function initNowPlaying(root) {
         render();
     }
 
-    load();
-    setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+    // Poll every 10 s while the tab is visible, right away when it becomes visible again,
+    // and just after the current track should end, so a track change shows up quickly.
+    let timer = 0;
+    const schedule = () => {
+        clearTimeout(timer);
+        if (document.hidden) return;
+        const left = nowPlaying.playing && nowPlaying.durationMs ? nowPlaying.durationMs - position() + 1500 : Infinity;
+        timer = setTimeout(tick, Math.max(1000, Math.min(REFRESH_MS, left)));
+    };
+    const tick = async () => { await load(); schedule(); };
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); else clearTimeout(timer); });
+    tick();
 }

@@ -2,3 +2,5 @@ node_modules
 .playwright-mcp/
 .claude/
 PROFILE_README_DRAFT.md
+.dev.vars
+.wrangler/

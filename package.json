@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "description": "Personal site of Axwraith",
   "scripts": {
-    "dev": "python3 -m http.server 8765 --directory docs"
+    "dev": "python3 -m http.server 8765 --directory docs",
+    "worker:dev": "npx wrangler dev --ip 127.0.0.1 --port 8787",
+    "test": "node --test test/*.test.mjs"
   },
   "repository": {
     "type": "git",

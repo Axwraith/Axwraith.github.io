@@ -5,3 +5,17 @@ compatibility_date = "2026-11-01"
 [vars]
 # Your public ListenBrainz username (not a secret).
 LISTENBRAINZ_USER = "Axwraith"
+
+# Spotify secrets are not here. Set them with:
+#   npx wrangler secret put SPOTIFY_CLIENT_ID      (and SPOTIFY_CLIENT_SECRET, SPOTIFY_REFRESH_TOKEN)
+# For local `wrangler dev`, put them in .dev.vars (git-ignored, see .dev.vars.example).
+
+# Test copy, so the production Worker is never touched while trying things out:
+#   npx wrangler deploy --env staging   -> https://nowplaying-staging.<account>.workers.dev
+#   npx wrangler secret put SPOTIFY_CLIENT_ID --env staging   (and the other two)
+[env.staging]
+name = "nowplaying-staging"
+
+[env.staging.vars]
+LISTENBRAINZ_USER = "Axwraith"
+ALLOW_LOCAL_ORIGIN = "1"
