@@ -5,6 +5,8 @@
 // Live source first (Cloudflare Worker, see worker/index.mjs), the Action's file as a fallback.
 // On localhost it reads `wrangler dev` (port 8787); `?live=<url>` points it at another Worker
 // (only *.workers.dev or localhost are accepted), e.g. the staging one.
+import { setLine, fitLine } from "./marquee.js";
+
 const PROD_LIVE = "https://nowplaying.axwraith.workers.dev/now.json";
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const LIVE_URL = (() => {
@@ -54,6 +56,7 @@ export function initNowPlaying(root) {
         const w = Math.max(20, Math.round(root.getBoundingClientRect().width / 7.8)) || 36;
         top.textContent = `+--${label}${"-".repeat(Math.max(0, w - 4 - label.length))}+`;
         bottom.textContent = `+${"-".repeat(Math.max(0, w - 2))}+`;
+        fitLine(rTrack); fitLine(rArtist);
     };
     new ResizeObserver(draw).observe(root);
 
@@ -78,8 +81,8 @@ export function initNowPlaying(root) {
     function render() {
         root.hidden = !nowPlaying.available;
         if (!nowPlaying.available) return;
-        rTrack.textContent = nowPlaying.track;
-        rArtist.textContent = nowPlaying.artist ? `by ${nowPlaying.artist}` : "";
+        setLine(rTrack, nowPlaying.track);
+        setLine(rArtist, nowPlaying.artist ? `by ${nowPlaying.artist}` : "");
         rLink.replaceChildren();
         if (nowPlaying.url) {
             const a = el("a", "p-link", "[ open track ]");

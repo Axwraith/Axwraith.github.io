@@ -23,7 +23,7 @@ async function fetchRepo(repo) {
 }
 
 export function initRepoMeta() {
-    document.querySelectorAll(".rows a").forEach(async (a) => {
+    document.querySelectorAll('.rows a[href^="https://github.com/"]').forEach(async (a) => {
         const repo = new URL(a.href).pathname.replace(/^\/|\/$/g, "");
         const d = await fetchRepo(repo);
         if (!d) return;

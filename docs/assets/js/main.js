@@ -46,15 +46,23 @@ initThemeButton(document.getElementById("theme-btn"));
 initPlayer(document.getElementById("player"));
 initNowPlaying(document.getElementById("listen"));
 
-// Highlight the nav link of the section being read.
+// Highlight the nav link of the section being read: the last section whose top has passed
+// a line near the top of the viewport. At the very bottom the last section wins, since a short final section
+// (contact) can never scroll that far up.
 const links = new Map(Array.from(document.querySelectorAll(".top nav a")).map((a) => [a.hash.slice(1), a]));
-const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-        if (!e.isIntersecting) return;
-        links.forEach((a, id) => (id === e.target.id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
-    });
-}, { rootMargin: "-45% 0px -50% 0px" });
-links.forEach((_, id) => { const sec = document.getElementById(id); if (sec) io.observe(sec); });
+const sections = Array.from(links.keys(), (id) => document.getElementById(id)).filter(Boolean);
+let spyQueued = false;
+const spy = () => {
+    spyQueued = false;
+    const line = Math.min(innerHeight * 0.4, 200); // just under the sticky header, so short sections still win
+    let current = null;
+    sections.forEach((sec) => { if (sec.getBoundingClientRect().top <= line) current = sec; });
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) current = sections[sections.length - 1];
+    links.forEach((a, id) => (current && id === current.id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+};
+addEventListener("scroll", () => { if (!spyQueued) { spyQueued = true; requestAnimationFrame(spy); } }, { passive: true });
+addEventListener("resize", spy);
+spy();
 
 // "/" jumps to the shell, like in many terminal apps.
 document.addEventListener("keydown", (e) => {

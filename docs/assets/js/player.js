@@ -6,6 +6,8 @@
 // - Spotify plays a 30-second preview unless the visitor is logged in to Spotify in this browser,
 //   in which case the full track plays. The page shows which one it is.
 // - The visualiser is decorative (the embed does not expose audio data); it only moves while playing.
+import { setLine, fitLine } from "./marquee.js";
+
 const API = "https://open.spotify.com/embed/iframe-api/v1";
 const BAR_W = 30;           // characters in the progress bar
 const VIS_W = 30;           // characters in the visualiser
@@ -39,7 +41,7 @@ export function initPlayer(root) {
     const top = el("div", "p-edge", "");
     const bottom = el("div", "p-edge", "");
     const body = el("div", "p-body");
-    const rowTitle = el("div", "p-row p-title", artist ? `${title} - ${artist}` : title);
+    const rowTitle = el("div", "p-row p-title");
     const rowVis = el("div", "p-row p-vis", "_".repeat(VIS_W));
     rowVis.setAttribute("aria-hidden", "true");
 
@@ -70,10 +72,12 @@ export function initPlayer(root) {
         const w = Math.max(20, Math.round(root.getBoundingClientRect().width / 7.8)) || 36;
         top.textContent = `+--${label}${"-".repeat(Math.max(0, w - 4 - label.length))}+`;
         bottom.textContent = `+${"-".repeat(Math.max(0, w - 2))}+`;
+        fitLine(rowTitle);
     };
     frame();
     new ResizeObserver(frame).observe(root);
     root.hidden = false;
+    setLine(rowTitle, artist ? `${title} - ${artist}` : title); // after unhiding, so the row has a width to measure
 
     // ---- state ----
     let controller = null, ready = false, playing = false, duration = 0, position = 0, wantPlay = false, gaveUp = false;
