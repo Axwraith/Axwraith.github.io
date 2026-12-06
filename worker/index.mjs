@@ -10,6 +10,7 @@ import { shape, shapeListenBrainz, renderSvg } from "../scripts/shape.mjs";
 
 const SITE_ORIGIN = "https://axwraith.github.io";
 const RESULT_TTL_S = 5; // a busy README or many open tabs share one upstream call per ~5 s
+const LAST_GOOD_TTL_S = 600;
 
 // ---- Spotify -------------------------------------------------------------------------------
 // The access token lives about an hour. Keep it in the isolate so most requests skip the token call.
@@ -38,7 +39,9 @@ async function spotifyApi(path, env, retry = true) {
     if (res.status === 401 && retry) { token = { value: "", expiresAt: 0 }; return spotifyApi(path, env, false); }
     if (res.status === 204) return null;
     if (!res.ok) throw new Error(`spotify ${path.split("?")[0]} ${res.status}`);
-    return res.json();
+    // Spotify sometimes answers 200 with an empty body (between tracks, during ads): treat it as nothing.
+    const text = await res.text();
+    return text.trim() ? JSON.parse(text) : null;
 }
 
 async function fromSpotify(env) {
@@ -72,11 +75,19 @@ async function current(env, ctx) {
 
     let result = { playing: false }, status = 200;
     const hasSpotify = env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET && env.SPOTIFY_REFRESH_TOKEN;
+    // The last good Spotify answer, kept longer: a short Spotify hiccup reuses it (position moved
+    // forward by advance()) instead of dropping to ListenBrainz, which lags by minutes.
+    const goodKey = new Request("https://nowplaying.internal/last-spotify");
     try {
         if (!hasSpotify) throw new Error("no spotify secrets");
         result = await fromSpotify(env);
+        ctx.waitUntil(cache.put(goodKey, new Response(JSON.stringify(result), {
+            headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${LAST_GOOD_TTL_S}` },
+        })));
     } catch (e) {
-        if (hasSpotify) console.log("spotify failed, falling back:", e.message);
+        if (hasSpotify) console.log("spotify failed:", e.message);
+        const good = hasSpotify ? await cache.match(goodKey) : null;
+        if (good) return { result: await good.json(), status: 200 };
         try {
             if (!env.LISTENBRAINZ_USER) throw new Error("no LISTENBRAINZ_USER");
             result = await fromListenBrainz(env.LISTENBRAINZ_USER);
